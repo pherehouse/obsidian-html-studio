@@ -1,7 +1,8 @@
-import { App, Menu, Modifier, WorkspaceLeaf, FileView, TFile, TAbstractFile, setIcon, Notice } from "obsidian";
+import { App, Menu, Modifier, WorkspaceLeaf, FileView, TFile, TAbstractFile, setIcon, Notice, ViewStateResult } from "obsidian";
 import { HtmlPluginSettings, isMacPlatform, isIosPlatform } from './HtmlPluginSettings';
 import { HtmlPluginOpMode } from './HtmlPluginOpMode';
 import { handleInternalAnchorClick } from './anchorNavigation';
+import { observeFrameNavigation } from './frameNavigation';
 
 import { extract } from "single-filez-core/processors/compression/compression-extract.js";
 import * as zip from  '@zip.js/zip.js';
@@ -35,6 +36,12 @@ export class HtmlView extends FileView {
 	private watcher: ExternalChangeWatcher | null = null;
 	private watcherRegistered: boolean = false;
 	private pendingScrollY: number = 0;
+	private navigationHash: string = '';
+	private pendingNavigationHash: string | null = null;
+	private navigationReady: boolean = false;
+	private disposeNavigation: (() => void) | null = null;
+	private navigationUpdate: Promise<void> = Promise.resolve();
+	private recordingNavigation: boolean = false;
 
 	// fork: current file reference + visual-editing state
 	private currentFile: TFile | null = null;
@@ -50,7 +57,68 @@ export class HtmlView extends FileView {
 		super(leaf);
 	}
 
+	getState(): Record<string, unknown> {
+		// Keep the last committed hash until setViewState captures the old state.
+		return { ...super.getState(), htmlStudioHash: this.navigationHash };
+	}
+
+	async setState(state: Record<string, unknown>, result: ViewStateResult): Promise<void> {
+		const previousHash = this.navigationHash;
+		const previousFile = this.file;
+		await super.setState(state, result);
+		const hash = typeof state.htmlStudioHash === 'string' ? state.htmlStudioHash : null;
+		if( hash === null && previousFile !== this.file )
+			return; // Freshly opened pages choose their own initial route.
+		const nextHash = hash ?? '';
+		if( previousHash !== nextHash )
+			result.history = true;
+		this.navigationHash = nextHash;
+		if( this.recordingNavigation ) return;
+		this.pendingNavigationHash = nextHash;
+		this.applyNavigationState();
+	}
+
+	private applyNavigationState(): void {
+		if( !this.navigationReady || this.pendingNavigationHash === null )
+			return;
+		const win = this.mainView?.iframe?.contentWindow;
+		if( !win ) return;
+		const hash = this.pendingNavigationHash;
+		this.pendingNavigationHash = null;
+		if( win.location.hash !== hash )
+			win.location.hash = hash;
+	}
+
+	private setupNavigationHistory(iframe: HTMLIFrameElement): void {
+		this.navigationReady = true;
+		if( this.pendingNavigationHash === null )
+			this.navigationHash = iframe.contentWindow.location.hash;
+		this.applyNavigationState();
+		this.disposeNavigation?.();
+		this.disposeNavigation = observeFrameNavigation(iframe.contentWindow, (hash, replace) => {
+			this.navigationUpdate = this.navigationUpdate.then(async () => {
+				if( !this.navigationReady || this.mainView?.iframe !== iframe || !this.file ) return;
+				if( replace ) { this.navigationHash = hash; return; }
+				if( hash === this.navigationHash ) return;
+				// Record through FileView so native arrows and navigation commands
+				// share the same history, without rebuilding the HTML document.
+				this.recordingNavigation = true;
+				try {
+					await this.leaf.setViewState({
+						...this.leaf.getViewState(),
+						state: { ...this.getState(), htmlStudioHash: hash },
+					});
+				} finally { this.recordingNavigation = false; }
+			}).catch(showError);
+		});
+	}
+
 	async onLoadFile(file: TFile): Promise<void> {
+		this.disposeNavigation?.();
+		this.disposeNavigation = null;
+		this.navigationReady = false;
+		this.navigationHash = '';
+		this.pendingNavigationHash = null;
 		// fork: reset file reference + editing state on each load
 		this.currentFile = file;
 		this.__ohpEdEditing = false;
@@ -162,7 +230,8 @@ export class HtmlView extends FileView {
 			this.mainView.pendingScrollY = this.pendingScrollY;
 			this.pendingScrollY = 0;
 			this.setupExternalChangeWatcher( file, isPlainHtml );
-			iframe.onload = async function() {
+			iframe.onload = async () => {
+				this.setupNavigationHistory(iframe);
 				if( applyAnchorFix ) {
 					// fix some behaviors for consistency with Shadow DOM and Obsidian
 					applyUserInteractivePatches( iframe.contentDocument );
@@ -219,11 +288,17 @@ export class HtmlView extends FileView {
 	}
 
 	onunload(): void {
+		this.disposeNavigation?.();
+		this.disposeNavigation = null;
+		this.navigationReady = false;
 		this.watcher?.dispose();
 		this.watcher = null;
 	}
 
 	async onUnloadFile(file: TFile): Promise<void> {
+		this.disposeNavigation?.();
+		this.disposeNavigation = null;
+		this.navigationReady = false;
 		this.watcher?.dispose();
 		this.watcher = null;
 

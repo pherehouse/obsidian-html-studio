@@ -1,6 +1,6 @@
 {
   "name": "obsidian-html-studio",
-  "version": "2.1.2",
+  "version": "2.1.3",
   "description": "Read, view and visually edit HTML files \u2014 slide decks, long pages and more.",
   "main": "main.js",
   "scripts": {
