@@ -1,6 +1,7 @@
 import { App, Menu, Modifier, WorkspaceLeaf, FileView, TFile, TAbstractFile, setIcon, Notice } from "obsidian";
 import { HtmlPluginSettings, isMacPlatform, isIosPlatform } from './HtmlPluginSettings';
 import { HtmlPluginOpMode } from './HtmlPluginOpMode';
+import { handleInternalAnchorClick } from './anchorNavigation';
 
 import { extract } from "single-filez-core/processors/compression/compression-extract.js";
 import * as zip from  '@zip.js/zip.js';
@@ -166,7 +167,7 @@ export class HtmlView extends FileView {
 					// fix some behaviors for consistency with Shadow DOM and Obsidian
 					applyUserInteractivePatches( iframe.contentDocument );
 					await modifyAnchorTarget( iframe.contentDocument, iframe.mainView.app );
-					iframe.contentWindow.addEventListener( 'click', sdFixAnchorClickHandler );
+					iframe.contentWindow.addEventListener( 'click', handleInternalAnchorClick );
 				}
 
 				await restoreStateBySettings( iframe.contentWindow.document, iframe.mainView.settings );
@@ -741,39 +742,6 @@ function setZoomStyle( doc: Document, zoomValue: number ): void {
 		zoomValue && zoomValue !== 1
 			? `html{transform-origin:left top;transform:scale(${zoomValue});}`
 			: '' );
-}
-
-// while clicking, fix internal links(in-page anchor) replaced by Shadow Root and IFrame at runtime
-function sdFixAnchorClickHandler( evt ) {
-	
-	const aElm = evt.composedPath().find( elm => elm.nodeName === 'A' );
-	const regex = /href\s*=\s*['"]\s*#/igm; // Regex for checking <a href="#xxx">
-	
-	// ignore non-internal link
-	if( !aElm || !aElm.href || !regex.test(aElm.outerHTML) )
-		return;
-	
-	const rootNode = aElm.getRootNode();
-	if( !aElm.hash || aElm.hash.length <= 1 ) {
-		// aElm.hash may be empty when hash == "#"
-		if( rootNode.location )
-			rootNode.location.hash = '#';
-		else
-			rootNode.scrollTop = 0;
-	} else {
-		const idInternal = decodeURIComponent( aElm.hash.slice(1) );
-		const targetElm = rootNode.getElementById( idInternal );
-		if( targetElm ) {
-			if( rootNode.location ) {
-				rootNode.location.hash = idInternal;
-			} else {
-				// this method could not trigger the :target CSS pseudo-class event
-				targetElm.scrollIntoView();
-			}
-		}
-	}
-	
-	evt.preventDefault();
 }
 
 // for High Restricted Mode HtmlPluginOpMode.HighRestricted DOMPurify

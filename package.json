@@ -1,9 +1,10 @@
 {
   "name": "obsidian-html-studio",
-  "version": "2.1.1",
+  "version": "2.1.2",
   "description": "Read, view and visually edit HTML files \u2014 slide decks, long pages and more.",
   "main": "main.js",
   "scripts": {
+    "test": "node --test tests/*.test.cjs",
     "dev": "node esbuild.config.mjs",
     "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production"
   },
