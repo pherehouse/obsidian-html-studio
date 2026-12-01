@@ -10,11 +10,9 @@
     "importHelpers": true,
     "isolatedModules": true,
     "lib": [
+      "ES2021",
       "DOM",
-      "DOM.Iterable",
-      "ES5",
-      "ES6",
-      "ES7"
+      "DOM.Iterable"
     ],
     "esModuleInterop": true,
     "noImplicitAny": true

@@ -8,8 +8,8 @@
 [![Made for Obsidian](https://img.shields.io/badge/Made%20for-Obsidian-7C3AED.svg)](https://obsidian.md)
 [![GitHub release](https://img.shields.io/github/v/release/pherehouse/obsidian-html-studio?color=blue)](../../releases)
 
-[![English](https://img.shields.io/badge/README-English-2b5797?style=flat-square)](./README.en.md)
-[![简体中文](https://img.shields.io/badge/README-简体中文-c74634?style=flat-square)](./README.md)
+[![English](https://img.shields.io/badge/README-English-2b5797?style=flat-square)](./README.md)
+[![简体中文](https://img.shields.io/badge/README-简体中文-c74634?style=flat-square)](./README.zh-CN.md)
 
 </div>
 

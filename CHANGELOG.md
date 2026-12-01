@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.1.5 — 2026-12-01
+
+### Fixed
+
+- Declare the ES2021 browser libraries explicitly so community review can resolve modern JavaScript APIs without ambient Node types.
+- Add browser-only type regression tests for navigation and saved form parsing.
+- Use English for the default README and retain the complete Chinese guide in `README.zh-CN.md`.
+
 ## 2.1.4 — 2026-12-01
 
 ### Fixed
