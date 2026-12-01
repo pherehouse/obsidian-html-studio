@@ -1,5 +1,5 @@
-import { addIcon, Plugin, WorkspaceLeaf } from 'obsidian';
-import { HtmlView, showError, HTML_FILE_EXTENSIONS, ICON_HTML, VIEW_TYPE_HTML, MHTML_FILE_EXTENSIONS } from './HtmlView';
+import { Plugin, WorkspaceLeaf } from 'obsidian';
+import { HtmlView, showError, HTML_FILE_EXTENSIONS, VIEW_TYPE_HTML, MHTML_FILE_EXTENSIONS } from './HtmlView';
 import { HtmlPluginSettings, HtmlSettingTab, DEFAULT_SETTINGS } from './HtmlPluginSettings';
 
 export default class HtmlPlugin extends Plugin {
@@ -29,7 +29,7 @@ export default class HtmlPlugin extends Plugin {
 
 			this.registerExtensions(HTML_FILE_EXTENSIONS, VIEW_TYPE_HTML);
 		} catch {
-			await showError(`File extensions ${HTML_FILE_EXTENSIONS} had been registered by other plugin!`);
+			await showError(`File extensions ${HTML_FILE_EXTENSIONS.join(", ")} had been registered by other plugin!`);
 		}
 
 		this.addSettingTab(new HtmlSettingTab(this.app, this));
@@ -39,7 +39,7 @@ export default class HtmlPlugin extends Plugin {
 	}
 
 	async loadSettings() {
-		this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+		this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData() as Partial<HtmlPluginSettings>);
 	}
 
 	async saveSettings() {

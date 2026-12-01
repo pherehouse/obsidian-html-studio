@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.1.4 — 2026-12-01
+
+### Fixed
+
+- Replace unsafe and implicit types with typed view state, form data, hotkeys, and external library interfaces; validate saved form values before restoring.
+- Restore all recommended lint checks and remove deprecated DOM APIs, unused code, and unsupported build dependencies.
+- Add searchable declarative settings while retaining the legacy settings page for older Obsidian versions.
+- Update dependencies and document installation and usage in both Chinese and English.
+- Release only Obsidian's supported assets, with GitHub build provenance attestations and automated quality checks.
+
 ## 2.1.3 — 2026-11-30
 
 ### Fixed

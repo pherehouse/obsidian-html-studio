@@ -16,7 +16,8 @@
       "ES6",
       "ES7"
     ],
-    "esModuleInterop": true
+    "esModuleInterop": true,
+    "noImplicitAny": true
   },
   "include": [
     "src/**/*.ts"

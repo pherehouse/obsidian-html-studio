@@ -1,4 +1,4 @@
-import { App, Menu, Modifier, WorkspaceLeaf, FileView, TFile, TAbstractFile, setIcon, Notice, ViewStateResult } from "obsidian";
+import { App, Menu, Modifier, WorkspaceLeaf, FileView, FileSystemAdapter, TFile, TAbstractFile, setIcon, Notice, ViewStateResult } from "obsidian";
 import { HtmlPluginSettings, isMacPlatform, isIosPlatform } from './HtmlPluginSettings';
 import { HtmlPluginOpMode } from './HtmlPluginOpMode';
 import { handleInternalAnchorClick } from './anchorNavigation';
@@ -9,7 +9,22 @@ import * as zip from  '@zip.js/zip.js';
 import { convert } from "mhtml-to-html";
 import DOMPurify from 'dompurify';
 import Mark from 'mark.js';
-import NP from 'number-precision'
+import type { Hotkey as NativeHotkey } from 'obsidian';
+import { shell } from 'electron';
+
+interface FrameView extends HTMLIFrameElement { mainView: MainView; csp: string; }
+interface MainView extends HTMLElement {
+ app: App; settings: HtmlPluginSettings; iframe: FrameView; searchBar: HTMLElement; file: TFile;
+ __ohpBlockLinks: boolean; formStateEligible: boolean; pendingScrollY: number;
+ onSelfWrite?: (text: string) => void; flushFormState?: () => Promise<void>; cancelFormState?: () => void;
+ openSearch: () => void; ZoomIn: () => void; ZoomOut: () => void; ResetZoom: () => void;
+}
+interface FormEntry { c?: boolean; v?: string; m?: string[]; }
+type FormState = Record<string, FormEntry>;
+type FormElement = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+interface HotkeyApp extends App { hotkeyManager?: { getHotkeys?(id: string): NativeHotkey[]; getDefaultHotkeys?(id: string): NativeHotkey[]; }; }
+
+import NP from 'number-precision';
 
 // Obsidian exposes its own i18next instance as a global; fall back to English
 // text when it is not available (e.g. future app versions).
@@ -21,7 +36,7 @@ function ohpT( key: string, fallback: string ): string {
 			if( translated && translated !== key )
 				return translated;
 		}
-	} catch {}
+	} catch { /* Optional feature unavailable; keep the fallback. */ }
 	return fallback;
 }
 
@@ -32,7 +47,7 @@ export const MHTML_FILE_EXTENSIONS = ["mht", "mhtml"];
 
 
 export class HtmlView extends FileView {
-	mainView!: HTMLElement & Record<string, any>;
+	mainView!: MainView;
 	private watcher: ExternalChangeWatcher | null = null;
 	private watcherRegistered: boolean = false;
 	private pendingScrollY: number = 0;
@@ -139,12 +154,12 @@ export class HtmlView extends FileView {
 
 			if( this.settings.mhtmlSupport && (MHTML_FILE_EXTENSIONS.indexOf(file.extension) >= 0) ) {
 				// Support MHTML, Feature request #19
-				const { data, title, favicons } = await convert(new Uint8Array(contents));
+				const { data } = await convert(new Uint8Array(contents));
 				htmlStr = data;
 			} else {
 				try {
 					// the HTML file made by SingleFileZ
-				(window as any).zip = zip;
+				(window as Window & { zip?: typeof zip }).zip = zip;
 					const { docContent } = await extract(new Blob([new Uint8Array(contents)]), { noBlobURL: true });
 
 					htmlStr = docContent;
@@ -160,14 +175,14 @@ export class HtmlView extends FileView {
 			NP.enableBoundaryChecking(false); // default param is true
 			
 			let parser = new DOMParser();
-			this.mainView = this.contentEl.createDiv();
+			this.mainView = this.contentEl.createDiv() as unknown as MainView;
 			this.mainView.addClass( 'html-studio-main-view' );
 			//this.mainView.insertAdjacentHTML( 'beforeend', MAINVIEW_HTML ); // direct assign safe HTML code
 			let mainViewEl = parser.parseFromString( MAINVIEW_HTML, 'text/html' );
 			this.mainView.appendChild( mainViewEl.body.childNodes[0] ); // append document-search-container
 			this.mainView.appendChild( mainViewEl.body.childNodes[1] ); // append iframe
-			const searchBar = this.mainView.querySelector( "#ohpMainView" ) as HTMLElement & Record<string, any>;
-			const iframe = this.mainView.querySelector( "#ohpIframe" ) as HTMLIFrameElement & Record<string, any>;
+			const searchBar = this.mainView.querySelector<HTMLElement>( "#ohpMainView" );
+			const iframe = this.mainView.querySelector<FrameView>( "#ohpIframe" );
 			const baseHref = getHtmlBaseHref( this.app, file );
 			
 			let dom = null, applyAnchorFix = true;
@@ -195,7 +210,7 @@ export class HtmlView extends FileView {
 					iframe.srcdoc = injectBaseHrefToHtml( htmlStr, baseHref );
 					break;
 				
-				case HtmlPluginOpMode.HighRestricted:
+				case HtmlPluginOpMode.HighRestricted: {
 					DOMPurify.addHook( 'afterSanitizeAttributes' , ohpAfterSanitizeAttributes ); // disable some elements to avoid XSS attacks
 					const cleanHtmlHR = DOMPurify.sanitize( injectBaseHrefToHtml(htmlStr, baseHref), hrModeConfig );
 					DOMPurify.removeHook( 'afterSanitizeAttributes' ); // keep the singleton clean for other modes
@@ -204,13 +219,15 @@ export class HtmlView extends FileView {
 					iframe.srcdoc = cleanHtmlHR;
 					break;
 									
-				case HtmlPluginOpMode.Text:
+				}
+				case HtmlPluginOpMode.Text: {
 					const cleanHtmlText = DOMPurify.sanitize( injectBaseHrefToHtml(htmlStr, baseHref), textModeConfig );
 					iframe.setAttribute( 'sandbox', 'allow-same-origin' );
 					iframe.csp = "default-src 'none'; script-src 'none'; object-src 'none'; frame-src 'none'; font-src 'self' data:; img-src 'none'; style-src 'unsafe-inline'; media-src 'none'; ";
 					iframe.srcdoc = cleanHtmlText;
-					applyAnchorFix = false
+					applyAnchorFix = false;
 					break;
+				}
 			}
 				
 			iframe.mainView = this.mainView;
@@ -240,7 +257,7 @@ export class HtmlView extends FileView {
 				}
 
 				await restoreStateBySettings( iframe.contentWindow.document, iframe.mainView.settings );
-				buildUserInteractiveFacilities( iframe.mainView );
+				await buildUserInteractiveFacilities( iframe.mainView );
 
 				if( iframe.mainView.formStateEligible )
 					await setupFormStatePersistence( iframe.mainView );
@@ -277,13 +294,13 @@ export class HtmlView extends FileView {
 			}, true );
 
 				// Workaround: install a fake instanceOf() for Obsidian's app.js to avoid TypeError exception  (issue #33)
-				iframe.contentWindow.document.body.instanceOf = (typeObject) => { return false; };
+				iframe.contentWindow.document.body.instanceOf = function<T>(this: HTMLElement, _typeObject: new () => T): this is HTMLElement & T { return false; };
 			};
 			
 			dispatchEvent(new CustomEvent("DOMContentLoaded"));
 		
 		} catch (error) {
-			showError(error);
+			await showError(error);
 		}
 	}
 
@@ -303,11 +320,11 @@ export class HtmlView extends FileView {
 		this.watcher = null;
 
 		// write out pending form state before the file view goes away
-		const mv = this.mainView as any;
+		const mv = this.mainView;
 		if( mv && mv.flushFormState ) {
 			try {
 				await mv.flushFormState();
-			} catch {}
+			} catch { /* Optional feature unavailable; keep the fallback. */ }
 		}
 		return super.onUnloadFile(file);
 	}
@@ -342,7 +359,7 @@ export class HtmlView extends FileView {
 		if( !file )
 			return;
 
-		const mv = this.mainView as any;
+		const mv = this.mainView;
 		// the file on disk is newer than our in-memory form state, so drop the
 		// pending write instead of flushing it over the external change
 		if( mv && mv.cancelFormState )
@@ -359,7 +376,7 @@ export class HtmlView extends FileView {
 
 	// F5 / "Reload file" - reload on demand
 	reloadFileOnDemand(): void {
-		this.reloadFile();
+		void this.reloadFile();
 	}
 	
 	onPaneMenu(menu: Menu, source: string): void {
@@ -425,13 +442,13 @@ export class HtmlView extends FileView {
 				} );
 		});
 		menu.addItem((item) => {
-			const on = this.mainView && (this.mainView as any).__ohpBlockLinks;
+			const on = this.mainView && (this.mainView).__ohpBlockLinks;
 			item
 				.setTitle( "拦截链接点击：" + (on ? "开" : "关") )
 				.setIcon( on ? "shield" : "shield-off" )
 				.onClick( () => {
-					(this.mainView as any).__ohpBlockLinks = !(this.mainView as any).__ohpBlockLinks;
-					new Notice( (this.mainView as any).__ohpBlockLinks
+					(this.mainView).__ohpBlockLinks = !(this.mainView).__ohpBlockLinks;
+					new Notice( (this.mainView).__ohpBlockLinks
 						? "已开启链接拦截：点击外链不跳转，⌘/Ctrl + 点击手动打开"
 						: "已关闭链接拦截：点击外链直接跳转" );
 				} );
@@ -444,7 +461,7 @@ export class HtmlView extends FileView {
 	// ==================== fork: visual editing ====================
 
 	private ohpEdGetIframe(): HTMLIFrameElement | null {
-		return this.mainView ? this.mainView.querySelector( "#ohpIframe" ) as HTMLIFrameElement & Record<string, any> : null;
+		return this.mainView ? this.mainView.querySelector<FrameView>( "#ohpIframe" ) : null;
 	}
 
 	private async ohpOpenInBrowser(): Promise<void> {
@@ -453,13 +470,14 @@ export class HtmlView extends FileView {
 			return;
 		}
 		try {
-			const adapter: any = this.app.vault.adapter;
+			const adapter = this.app.vault.adapter;
+			if (!(adapter instanceof FileSystemAdapter)) throw new Error("Local filesystem required");
 			const absPath = adapter.getFullPath( this.currentFile.path );
-			const { shell } = require( "electron" );
+
 			await shell.openPath( absPath );
 			new Notice( "已在默认浏览器中打开" );
 		} catch (error) {
-			new Notice( "打开失败：" + error );
+			new Notice( "打开失败：" + String(error) );
 		}
 	}
 
@@ -520,7 +538,7 @@ export class HtmlView extends FileView {
 		}
 
 		// ----- enter edit mode -----
-		const style = doc.createElement( "style" );
+		const style = doc.createElementNS("http://www.w3.org/1999/xhtml", "style") as HTMLStyleElement;
 		style.id = "__ohpEdStyle";
 		const EDIT_CSS = '[contenteditable]{outline:none}[contenteditable]:hover{box-shadow:0 0 0 2px rgba(59,108,255,.3);border-radius:4px;cursor:text}[contenteditable]:focus{box-shadow:0 0 0 2px rgba(59,108,255,.85);border-radius:4px}img[data-ohp-ed]{cursor:pointer}img[data-ohp-ed]:hover{outline:2px dashed rgba(59,108,255,.75);outline-offset:3px}html,body{height:auto !important;overflow:auto !important}';
 		const det = this.ohpEdDetectSlides( doc.body );
@@ -540,13 +558,13 @@ export class HtmlView extends FileView {
 		doc.body.appendChild( style );
 
 		if( this.__ohpEdSlides.length > 1 ) {
-			const bar = doc.createElement( "div" );
+			const bar = doc.adoptNode(createDiv());
 			bar.id = "__ohpEdBar";
-			const prev = doc.createElement( "button" );
+			const prev = doc.adoptNode(createEl('button'));
 			prev.textContent = "◀";
-			const ind = doc.createElement( "span" );
+			const ind = doc.adoptNode(createSpan());
 			ind.id = "__ohpEdIndicator";
-			const next = doc.createElement( "button" );
+			const next = doc.adoptNode(createEl('button'));
 			next.textContent = "▶";
 			bar.appendChild( prev );
 			bar.appendChild( ind );
@@ -656,7 +674,7 @@ export class HtmlView extends FileView {
 	private ohpEdReplaceImage( img: HTMLImageElement ): void {
 		const input = createEl( "input", { type: "file", cls: "html-studio-hidden-input" } );
 		input.accept = "image/*";
-		document.body.appendChild( input );
+		activeDocument.body.appendChild( input );
 		input.addEventListener( "change", () => {
 			const f = input.files && input.files[0];
 			if( f ) {
@@ -664,7 +682,7 @@ export class HtmlView extends FileView {
 				r.onload = () => {
 					img.src = r.result as string;
 					this.__ohpEdDirty = true;
-					new Notice( "图片已替换（保存后以 Data URL 内嵌）" );
+					new Notice( "图片已替换（保存后以 data URL 内嵌）" );
 				};
 				r.readAsDataURL( f );
 			}
@@ -725,7 +743,7 @@ export class HtmlView extends FileView {
 				} );
 			} else {
 				if( this.settings.opMode !== HtmlPluginOpMode.Unrestricted ) {
-					new Notice( "该页面无幻灯片结构，当前渲染模式会剥离脚本，为避免破坏原文件请在 Unrestricted 模式下保存" );
+					new Notice( "该页面无幻灯片结构，当前渲染模式会剥离脚本，为避免破坏原文件请在 unrestricted 模式下保存" );
 					return;
 				}
 				const cBody = doc.body.cloneNode( true ) as HTMLElement;
@@ -741,7 +759,7 @@ export class HtmlView extends FileView {
 			this.__ohpEdDirty = false;
 			new Notice( "已保存：" + this.currentFile.path );
 		} catch (error) {
-			showError( error );
+			await showError( error );
 		}
 	}
 
@@ -772,7 +790,7 @@ function ensureBaseHref(doc: Document, baseHref: string): void {
 	if( !doc?.head || !baseHref ) return;
 	let baseElm = doc.querySelector("base");
 	if( !baseElm ) {
-		baseElm = doc.createElement("base");
+		baseElm = doc.adoptNode(createEl('base'));
 		doc.head.prepend(baseElm);
 	}
 	baseElm.setAttribute("href", baseHref);
@@ -791,8 +809,8 @@ function injectBaseHrefToHtml(htmlStr: string, baseHref: string): string {
 
 export async function showError(e: unknown): Promise<void> {
 	const notice = new Notice("", 8000);
-	notice.messageEl.createEl('strong', { text: 'HTML Studio error' });
-	notice.messageEl.createDiv({ text: e instanceof Error ? e.message : String(e) });
+	notice.messageEl.createEl('strong', { text: 'HTML studio error' });
+	notice.messageEl.createDiv({ text: e instanceof Error ? e.message : (typeof e === "string" ? e : "Unknown error") });
 }
 
 // store requirement: no direct style assignments (obsidianmd/no-static-styles-assignment).
@@ -801,7 +819,7 @@ export async function showError(e: unknown): Promise<void> {
 function setDocPatchStyle( doc: Document, id: string, css: string ): void {
 	let styleEl = doc.getElementById( id );
 	if( !styleEl ) {
-		styleEl = doc.createElement( 'style' );
+		styleEl = doc.createElementNS("http://www.w3.org/1999/xhtml", "style");
 		styleEl.id = id;
 		( doc.head || doc.documentElement ).appendChild( styleEl );
 	}
@@ -820,7 +838,7 @@ function setZoomStyle( doc: Document, zoomValue: number ): void {
 }
 
 // for High Restricted Mode HtmlPluginOpMode.HighRestricted DOMPurify
-function ohpAfterSanitizeAttributes( node ) {
+function ohpAfterSanitizeAttributes( node: Element ) {
 	if( !node.nodeName )
 		return;
 		
@@ -842,8 +860,8 @@ function ohpAfterSanitizeAttributes( node ) {
 }
 
 // for Balance Mode HtmlPluginOpMode.Balance
-async function sanitizeAndApplyPatches( doc: HTMLDocument ): Promise<void> {
-	for( const elm of doc.all ) {
+async function sanitizeAndApplyPatches( doc: Document ): Promise<void> {
+	for( const elm of doc.querySelectorAll("*") ) {
 		let illSet = new Set<string>();
 		for( const attr of elm.attributes ) {
 			let name = attr.name;
@@ -897,7 +915,7 @@ async function sanitizeAndApplyPatches( doc: HTMLDocument ): Promise<void> {
 	}
 }
 
-function applyUserInteractivePatches( doc: HTMLDocument ) {
+function applyUserInteractivePatches( doc: Document ) {
 	// store requirement: styles are applied via an injected <style> element
 	// instead of direct assignments (obsidianmd/no-static-styles-assignment)
 	let css = '';
@@ -921,7 +939,7 @@ function applyUserInteractivePatches( doc: HTMLDocument ) {
 	setDocPatchStyle( doc, '__ohpPatchStyle', css );
 }
 
-async function removeScriptTagsAndExtScripts( doc: HTMLDocument ): Promise<void> {
+async function removeScriptTagsAndExtScripts( doc: Document ): Promise<void> {
 	let allNodes = doc.querySelectorAll( 'script' );
 	for( const node of allNodes ) {
 		// keep the inert JSON form state block (it is not executable)
@@ -942,10 +960,10 @@ async function removeScriptTagsAndExtScripts( doc: HTMLDocument ): Promise<void>
 	}
 }
 
-async function modifyAnchorTarget( doc: HTMLDocument, app: App ): Promise<void> {
+async function modifyAnchorTarget( doc: Document, app: App ): Promise<void> {
 	let baseElm = doc.querySelector( 'base' );
 	if( !baseElm ) {
-		baseElm = doc.createElement( 'base' );
+		baseElm = doc.adoptNode(createEl('base'));
 		doc.head.appendChild( baseElm );
 	}
 	
@@ -982,14 +1000,14 @@ async function modifyAnchorTarget( doc: HTMLDocument, app: App ): Promise<void> 
 			aElm.addEventListener( 'click', (evt: KeyboardEvent | MouseEvent) => {
 				if( evt.ctrlKey ) {
 					evt.preventDefault();
-					app.workspace.openLinkText( aElm.getAttribute('href'), '', true );
+					void app.workspace.openLinkText( aElm.getAttribute('href'), '', true );
 				}
 			});
 		}
 	}
 }
 
-async function restoreStateBySettings( doc: HTMLDocument, settings: HtmlPluginSettings ): Promise<void> {
+async function restoreStateBySettings( doc: Document, settings: HtmlPluginSettings ): Promise<void> {
 	// zoom is applied via the injected zoom <style> element (see setZoomStyle)
 	setZoomStyle( doc, settings.zoomValue );
 
@@ -1053,7 +1071,7 @@ export function createExternalChangeWatcher( opts: {
 				return;
 			if( timer )
 				window.clearTimeout( timer );
-			timer = window.setTimeout( () => void reload(), delay );
+			timer = window.setTimeout( () => { void reload(); }, delay );
 		},
 		dispose: () => {
 			disposed = true;
@@ -1072,13 +1090,27 @@ export function createExternalChangeWatcher( opts: {
 const OHP_STATE_ID = "ohp-form-state";
 const OHP_STATE_RE = /<script type="application\/json" id="ohp-form-state">[\s\S]*?<\/script>/i;
 
-function ohpFormStateKey( elm: any, idx: number ): string {
+export function parseFormState(text: string): FormState {
+ const parsed: unknown = JSON.parse(text);
+ const result: FormState = {};
+ if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return result;
+ for (const [key, value] of Object.entries(parsed)) {
+  if (!value || typeof value !== 'object') continue;
+  const entry = value as Record<string, unknown>;
+  if (typeof entry.c === 'boolean') result[key] = { c: entry.c };
+  else if (typeof entry.v === 'string') result[key] = { v: entry.v };
+  else if (Array.isArray(entry.m) && entry.m.every((item: unknown) => typeof item === 'string')) result[key] = { m: entry.m };
+ }
+ return result;
+}
+
+function ohpFormStateKey( elm: Element, idx: number ): string {
 	return elm.id ? `#${elm.id}` : `@${idx}`;
 }
 
-function collectFormState( doc: any ): Record<string, any> {
-	const state: Record<string, any> = {};
-	const elms = doc.querySelectorAll( 'input, textarea, select' );
+function collectFormState( doc: Document ): FormState {
+	const state: FormState = {};
+	const elms = doc.querySelectorAll<FormElement>( 'input, textarea, select' );
 	for( let idx = 0; idx < elms.length; ++idx ) {
 		const elm = elms[idx];
 		const key = ohpFormStateKey( elm, idx );
@@ -1090,7 +1122,7 @@ function collectFormState( doc: any ): Record<string, any> {
 				if( type === 'password' || type === 'file' || type === 'hidden' )
 					break;
 				if( type === 'checkbox' || type === 'radio' )
-					state[key] = { c: !!elm.checked };
+					state[key] = { c: !!(elm as HTMLInputElement).checked };
 				else
 					state[key] = { v: elm.value };
 				break;
@@ -1099,8 +1131,8 @@ function collectFormState( doc: any ): Record<string, any> {
 				state[key] = { v: elm.value };
 				break;
 			case 'SELECT':
-				if( elm.multiple )
-					state[key] = { m: Array.prototype.map.call(elm.selectedOptions, (o: any) => o.value) };
+				if( (elm as HTMLSelectElement).multiple )
+					state[key] = { m: Array.from((elm as HTMLSelectElement).selectedOptions, o => o.value) };
 				else
 					state[key] = { v: elm.value };
 				break;
@@ -1109,12 +1141,12 @@ function collectFormState( doc: any ): Record<string, any> {
 	return state;
 }
 
-function restoreFormState( doc: any, state: Record<string, any> ): void {
+function restoreFormState( doc: Document, state: FormState ): void {
 	if( !state )
 		return;
 
 	const win = doc.defaultView;
-	const elms = doc.querySelectorAll( 'input, textarea, select' );
+	const elms = doc.querySelectorAll<FormElement>( 'input, textarea, select' );
 	for( let idx = 0; idx < elms.length; ++idx ) {
 		const elm = elms[idx];
 		const entry = state[ ohpFormStateKey(elm, idx) ];
@@ -1123,12 +1155,12 @@ function restoreFormState( doc: any, state: Record<string, any> ): void {
 
 		let changed = false;
 		if( ('c' in entry) && elm.tagName === 'INPUT' ) {
-			if( elm.checked !== entry.c ) {
-				elm.checked = entry.c;
+			if( (elm as HTMLInputElement).checked !== entry.c ) {
+				(elm as HTMLInputElement).checked = entry.c;
 				changed = true;
 			}
 		} else if( ('m' in entry) && elm.tagName === 'SELECT' ) {
-			for( const opt of elm.options ) {
+			for( const opt of (elm as HTMLSelectElement).options ) {
 				const sel = entry.m.indexOf( opt.value ) >= 0;
 				if( opt.selected !== sel ) {
 					opt.selected = sel;
@@ -1150,7 +1182,7 @@ function restoreFormState( doc: any, state: Record<string, any> ): void {
 	}
 }
 
-async function setupFormStatePersistence( mainView: any ): Promise<void> {
+async function setupFormStatePersistence( mainView: MainView ): Promise<void> {
 	const iframe = mainView.iframe;
 	const doc = iframe.contentDocument || iframe.contentWindow?.document;
 	const app = mainView.app;
@@ -1165,7 +1197,7 @@ async function setupFormStatePersistence( mainView: any ): Promise<void> {
 		// give the page's scripts a moment to finish initialization
 		await new Promise( (resolve) => window.setTimeout(resolve, 150) );
 		try {
-			restoreFormState( doc, JSON.parse(stateElm.textContent) );
+			restoreFormState( doc, parseFormState(stateElm.textContent) );
 		} catch (e) {
 			console.warn( 'HTML Reader: could not restore form state', e );
 		}
@@ -1205,7 +1237,7 @@ async function setupFormStatePersistence( mainView: any ): Promise<void> {
 	const schedule = () => {
 		if( saveTimer )
 			window.clearTimeout( saveTimer );
-		saveTimer = window.setTimeout( () => void saveNow(), 1000 );
+		saveTimer = window.setTimeout( () => { void saveNow(); }, 1000 );
 	};
 
 	// listeners are attached after restore, so restoring does not re-trigger a save
@@ -1237,7 +1269,7 @@ function isUnselectableElement( elm: HTMLElement ): boolean {
 
 let isAppleSys = isMacPlatform() || isIosPlatform();
 function mapNativeHotkeys( app: App, cmdId: string ): Hotkey[] {
-	const appAny = app as App & { hotkeyManager?: any };
+	const appAny = app as HotkeyApp;
 	const manager = appAny.hotkeyManager;
 	let ohks = manager?.getHotkeys?.(cmdId) || manager?.getDefaultHotkeys?.(cmdId);
 
@@ -1303,25 +1335,25 @@ function checkHotkeyModifier( modifiers: Modifier[], evt: KeyboardEvent | MouseE
 	return true;
 }
 
-async function buildUserInteractiveFacilities( mainView: HTMLElement & Record<string, any> ): Promise<void> {
-	const searchBar: HTMLElement & Record<string, any> = mainView.searchBar;
-	const iframe: HTMLIFrameElement & Record<string, any> = mainView.iframe;
+async function buildUserInteractiveFacilities( mainView: MainView ): Promise<void> {
+	const searchBar: HTMLElement = mainView.searchBar;
+	const iframe: FrameView = mainView.iframe;
 	const settings: HtmlPluginSettings = mainView.settings;
 	
 	let isSearchBarVisible: boolean = false, hltAllNodes: boolean = false;
 	let curText: string;
 	let curIndex: number = -1;
 	
-	const allMatched = []; // array of array of mark element(s)
-	const tmpMatched = []; // array of temp. mark elements for combining later
+	const allMatched: HTMLElement[][] = []; // array of array of mark element(s)
+	const tmpMatched: HTMLElement[] = []; // array of temp. mark elements for combining later
 	const mark = new Mark( iframe.contentWindow.document.body );
-	const addMatched = (node) => {
+	const addMatched = (node: HTMLElement) => {
 		if( isUnselectableElement(node.parentElement) )
 			return;
 		
 		if( node.textContent && node.textContent.length != curText.length ) {
 			if( tmpMatched.length <= 0 ) {
-				tmpMatched.push( new Array(node) );
+				tmpMatched.push( node );
 				return;
 			}
 			
@@ -1366,7 +1398,7 @@ async function buildUserInteractiveFacilities( mainView: HTMLElement & Record<st
 		"each" : addMatched
 	};
 	
-	const clearObsMark = (array) => {
+	const clearObsMark = (array: HTMLElement[]) => {
 		if( !array || array.length <= 0 ) 
 			return;
 		
@@ -1376,7 +1408,7 @@ async function buildUserInteractiveFacilities( mainView: HTMLElement & Record<st
 				// elm.classList.toggle( HIGHLIGHT_CLASS_NAME );
 		}
 	};
-	const setObsMark = (array) => {
+	const setObsMark = (array: HTMLElement[]) => {
 		if( !array || array.length <= 0 ) 
 			return;
 			
@@ -1385,7 +1417,7 @@ async function buildUserInteractiveFacilities( mainView: HTMLElement & Record<st
 				elm.classList.add( HIGHLIGHT_CLASS_NAME );
 		}
 	};
-	const clearAllMarks = (includeTags) => {
+	const clearAllMarks = (includeTags: boolean) => {
 		if( includeTags ) {
 			mark.unmark( obsOpt );
 			mark.unmark( tmpOpt );
@@ -1397,7 +1429,7 @@ async function buildUserInteractiveFacilities( mainView: HTMLElement & Record<st
 		}
 		hltAllNodes = false;
 	};
-	const setAllMarks = (includeObs) => {
+	const setAllMarks = (includeObs: boolean) => {
 		if( allMatched.length <= 0 ) {
 			if( includeObs )
 				mark.mark( curText, obsOpt );
@@ -1412,7 +1444,7 @@ async function buildUserInteractiveFacilities( mainView: HTMLElement & Record<st
 		if( allMatched.length > 0 )
 			hltAllNodes = true;
 	};
-	const toggleInputError = (showError) => {
+	const toggleInputError = (showError: boolean) => {
 		if( showError ) {
 			clearAllMarks( true );
 			if( !input.classList.contains( "mod-no-match" ) )
@@ -1464,7 +1496,7 @@ async function buildUserInteractiveFacilities( mainView: HTMLElement & Record<st
 	};
 	
 	// mark all searching text with tmpOpt/obsOpt
-	const findAll = (text, markAll, selObj?) => {
+	const findAll = (text: string, markAll: boolean, selObj?: Selection) => {
 		clearAllMarks( true );
 		
 		allMatched.length = 0; // clear array to empty
@@ -1483,7 +1515,7 @@ async function buildUserInteractiveFacilities( mainView: HTMLElement & Record<st
 				curIndex = allMatched.length - 1;
 			else if( selObj && selObj.anchorNode ) {
 				// select nearest element as curIndex
-				const sibNode = selObj.anchorNode.nextElementSibling || selObj.anchorNode.parentElement;
+				const sibNode = (selObj.anchorNode as Element).nextElementSibling || selObj.anchorNode.parentElement;
 				if( sibNode && sibNode.nodeName === 'SPAN' && sibNode.classList.contains('ohp-temp-search-class') ) {
 					for( let idx = 0; idx < allMatched.length; ++idx ) {
 						for( let node of allMatched[idx] ) {
@@ -1581,28 +1613,28 @@ async function buildUserInteractiveFacilities( mainView: HTMLElement & Record<st
 	const hksResetZoom = mapNativeHotkeys( mainView.app, 'window:reset-zoom' );
 	
 	// add event handlers
-	const input = searchBar.querySelector( '#ohpSearchInput' ) as HTMLInputElement;
+	const input = searchBar.querySelector<HTMLInputElement>( '#ohpSearchInput' );
 	input.addEventListener( 'keyup', (evt) => {
-		if( (evt.altKey && evt.keyCode === 13) ) { // handle "select all" command when press Alt+Enter
+		if( (evt.altKey && evt.key === 'Enter') ) { // handle "select all" command when press Alt+Enter
 			sall.click();
 		}		
-		else if( evt.keyCode === 13 ) { // when press Enter key then perform search next
+		else if( evt.key === 'Enter' ) { // when press Enter key then perform search next
 			next.click();
 		}
 	} );
-	const next = searchBar.querySelector( '#ohpSearchNext' ) as HTMLButtonElement;
+	const next = searchBar.querySelector<HTMLButtonElement>( '#ohpSearchNext' );
 	next.addEventListener( 'click', (evt) => {
 		checkAndUpdateMatches();
 		findNext();
 	} );
 	setIcon( next, 'lucide-arrow-down' );
-	const prev = searchBar.querySelector( '#ohpSearchPrev' ) as HTMLButtonElement;
+	const prev = searchBar.querySelector<HTMLButtonElement>( '#ohpSearchPrev' );
 	prev.addEventListener( 'click', (evt) => {
 		checkAndUpdateMatches();
 		findPrev();
 	} );
 	setIcon( prev, 'lucide-arrow-up' );
-	const sall = searchBar.querySelector( '#ohpSearchSelectAll' ) as HTMLButtonElement;
+	const sall = searchBar.querySelector<HTMLButtonElement>( '#ohpSearchSelectAll' );
 	sall.addEventListener( 'click', (evt) => {
 		checkAndUpdateMatches();
 		if( !curText ) {
@@ -1612,7 +1644,7 @@ async function buildUserInteractiveFacilities( mainView: HTMLElement & Record<st
 		}
 	} );
 	setIcon( sall, 'lucide-text-select' );
-	const exit = searchBar.querySelector( '#ohpSearchExit' ) as HTMLElement;
+	const exit = searchBar.querySelector<HTMLElement>( '#ohpSearchExit' );
 	exit.addEventListener( 'click', (evt) => {
 		// clear highlight marks, but keep curText and tmp class
 		let preAllNodes = hltAllNodes;
@@ -1625,12 +1657,12 @@ async function buildUserInteractiveFacilities( mainView: HTMLElement & Record<st
 	} );
 	setIcon( exit, 'lucide-x' );
 	searchBar.addEventListener( 'keydown', (evt) => {
-		if( evt.shiftKey && evt.keyCode === 114 ) {
+		if( evt.shiftKey && evt.key === 'F3' ) {
 			// search previous Shift+F3
 			prev.click();
 		}
 		
-		// else if( evt.keyCode === 114 ) {
+		// else if( evt.key === 'F3' ) {
 		else if( evt.key === 'F3' ) {
 			// search next F3
 			next.click();
@@ -1642,12 +1674,12 @@ async function buildUserInteractiveFacilities( mainView: HTMLElement & Record<st
 	} );
 	
 	iframe.contentWindow.addEventListener( 'keydown', (evt) => {
-		if( evt.shiftKey && evt.keyCode === 114 ) {
+		if( evt.shiftKey && evt.key === 'F3' ) {
 			// search previous Shift+F3
 			if( isSearchBarVisible )
 				prev.click();
 		}		
-		else if( evt.altKey && evt.keyCode === 13 ) {
+		else if( evt.altKey && evt.key === 'Enter' ) {
 			// search select all Alt+Enter
 			if( isSearchBarVisible )
 				sall.click();
@@ -1723,8 +1755,8 @@ async function buildUserInteractiveFacilities( mainView: HTMLElement & Record<st
 		}
 	});
 	
-	// insert HIGHLIGHT_STYLE into HTMLDocument
-	let hlt_style = iframe.contentDocument.createElement( 'style' );
+	// insert HIGHLIGHT_STYLE into Document
+	let hlt_style = iframe.contentDocument.createElementNS("http://www.w3.org/1999/xhtml", "style") as HTMLStyleElement;
 	hlt_style.textContent = HIGHLIGHT_STYLE;
 	if( iframe.contentDocument.body.children.length > 0 )
 		iframe.contentDocument.body.insertBefore( hlt_style, iframe.contentDocument.body.children[0] );
@@ -1755,7 +1787,7 @@ async function buildUserInteractiveFacilities( mainView: HTMLElement & Record<st
 	}, { passive: false });
 	
 	// cal. distance between two touch points
-	const getTouchDistance = (touches) => {
+	const getTouchDistance = (touches: TouchList) => {
 		const touch1 = touches[0];
 		const touch2 = touches[1];
 		const dx = NP.minus(touch1.clientX, touch2.clientX);
@@ -1816,11 +1848,11 @@ class Hotkey {
 	public key: string;
 }
 
-const desktopAppAddr: string = "app://obsidian.md/index.html#";
+
 
 // const HIGHLIGHT_CLASS_NAME: string = 'obsidian-search-match-highlight';
 const HIGHLIGHT_CLASS_NAME: string = 'obsidian-search-match-mark'; // block mark for across elements
-const MARK_CLASS_NAME: string = 'obsidian-search-match-mark'; // block mark for across elements
+ // block mark for across elements
 
 const MAINVIEW_HTML: string = `
 <div class="document-search-container html-studio-search-container html-studio-search-hidden" width="100%" id="ohpMainView">
@@ -1857,7 +1889,7 @@ const HIGHLIGHT_STYLE: string = `
 // https://github.com/cure53/DOMPurify
 // https://github.com/DefinitelyTyped/DefinitelyTyped/blob/master/types/dompurify/index.d.ts
 // for Text Mode HtmlPluginOpMode.Text
-const textModeConfig = {
+const textModeConfig: import("dompurify").Config = {
 	WHOLE_DOCUMENT: true,
 	
 	// Default TAGs ATTRIBUTEs allow list & blocklist https://github.com/cure53/DOMPurify/wiki/Default-TAGs-ATTRIBUTEs-allow-list-&-blocklist
@@ -1874,8 +1906,8 @@ const textModeConfig = {
 	FORBID_ATTR: [ 'accept', 'action', 'autopictureinpicture', 'autoplay', 'background', 'capture', 'controls', 'controlslist', 'crossorigin', 'decoding', 'default', 'download', 'href', 'hreflang', 'inputmode', 'integrity', 'ismap', 'loop', 'media', 'method', 'novalidate', 'pattern', 'playsinline', 'poster', 'preload', 'spellcheck', 'shape', 'sizes', 'src', 'style', 'type', 'usemap', ],
 	
 	CUSTOM_ELEMENT_HANDLING: {
-		tagNameCheck: (tagName) => tagName, // allow all tags with custom element format "xxx-yyy"
-		attributeNameCheck: null, // default / standard attribute allow-list is used
+		tagNameCheck: (_tagName: string) => true, // allow all tags with custom element format "xxx-yyy"
+		attributeNameCheck: undefined, // default / standard attribute allow-list is used
 		allowCustomizedBuiltInElements: true, // customized built-ins are allowed
 	},
 	
@@ -1884,7 +1916,7 @@ const textModeConfig = {
 };
 
 // for High Restricted Mode HtmlPluginOpMode.HighRestricted
-const hrModeConfig = {
+const hrModeConfig: import("dompurify").Config = {
 	WHOLE_DOCUMENT: true,
 	ADD_TAGS: [ 'link', 'meta', 'slot' ],
 	ADD_ATTR: [ 'charset', 'content', 'http-equiv', 'sandbox', 'shadowroot' ],
@@ -1898,8 +1930,8 @@ const hrModeConfig = {
 	//ADD_URI_SAFE_ATTR: ['my-attr']
 	
 	CUSTOM_ELEMENT_HANDLING: {
-		tagNameCheck: (tagName) => tagName, // allow all tags with custom element format "xxx-yyy"
-		attributeNameCheck: null, // default / standard attribute allow-list is used
+		tagNameCheck: (_tagName: string) => true, // allow all tags with custom element format "xxx-yyy"
+		attributeNameCheck: undefined, // default / standard attribute allow-list is used
 		allowCustomizedBuiltInElements: true, // customized built-ins are allowed
 	},
 };

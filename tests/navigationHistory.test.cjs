@@ -28,7 +28,7 @@ const context = {
   },
 };
 vm.runInNewContext(code, context);
-const { HtmlView } = context.module.exports;
+const { HtmlView, parseFormState } = context.module.exports;
 
 function fixture(initialHash = '') {
   const calls = [];
@@ -140,4 +140,17 @@ test('navigation observer restores the original history methods when disposed', 
   view.disposeNavigation();
   assert.notEqual(iframe.contentWindow.history.pushState, wrapped);
   assert.doesNotThrow(() => iframe.contentWindow.history.pushState(null, '', 'about:srcdoc#new'));
+});
+
+
+test('restored form values are validated before reaching DOM controls', () => {
+  const parsed = parseFormState(JSON.stringify({
+    text: { v: 'saved draft' }, checkbox: { c: false }, select: { m: ['a', 'b'] },
+    badText: { v: { nested: 'invalid' } }, badSelect: { m: ['a', 7] }, nullValue: null,
+  }));
+  assert.equal(parsed.text.v, 'saved draft');
+  assert.equal(parsed.checkbox.c, false);
+  assert.equal(parsed.select.m.join(','), 'a,b');
+  assert.equal(Object.keys(parsed).length, 3);
+  for (const text of ['null', '[]', '42', '"text"']) assert.equal(Object.keys(parseFormState(text)).length, 0);
 });

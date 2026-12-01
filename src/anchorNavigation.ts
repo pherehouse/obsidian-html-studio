@@ -22,7 +22,7 @@ export function handleInternalAnchorClick(evt: MouseEvent): void {
 
 	// Shadow-root anchors cannot use the document's fragment navigation.
 	let id = fragment.slice(1);
-	try { id = decodeURIComponent(id); } catch {}
+	try { id = decodeURIComponent(id); } catch { /* Keep the literal ID when percent encoding is malformed. */ }
 	const target = root.getElementById(id);
 	if( target ) {
 		evt.preventDefault();

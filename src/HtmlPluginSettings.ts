@@ -1,4 +1,4 @@
-import { App, Platform, PluginSettingTab, Setting, Modifier } from "obsidian";
+import { App, Platform, PluginSettingTab, Setting, Modifier, Hotkey, SettingDefinitionItem } from "obsidian";
 import HtmlPlugin from "./HtmlPlugin";
 import { HtmlPluginOpMode, OP_MODE_INFO_DATA, OP_MODE_INFO_HTML } from "./HtmlPluginOpMode";
 
@@ -38,17 +38,36 @@ export class HtmlSettingTab extends PluginSettingTab {
 		this.plugin = plugin;
 	}
 
+ getSettingDefinitions(): SettingDefinitionItem[] {
+  return [
+   { name: 'Operating mode', desc: 'Controls which HTML scripts and resources can run.', control: { type: 'dropdown', key: 'opMode', options: OP_MODE_INFO_DATA } },
+   { name: 'Override background color', control: { type: 'toggle', key: 'bgColorEnabled' } },
+   { name: 'Background color', control: { type: 'color', key: 'bgColor' } },
+   { name: 'Extra file extensions', desc: 'Comma-separated extensions; restart Obsidian after changing.', control: { type: 'text', key: 'extraFileExt' } },
+   { name: 'MHTML support', desc: 'Open .mht and .mhtml archives. Restart Obsidian after changing.', control: { type: 'toggle', key: 'mhtmlSupport' } },
+   { name: 'Save form state', desc: 'Save non-sensitive form values in plain HTML files.', control: { type: 'toggle', key: 'saveFormState' } },
+   { name: 'Reload on external changes', control: { type: 'toggle', key: 'autoReloadOnChange' } },
+   { name: 'Block link clicks by default', desc: 'Use Cmd/Ctrl+click to open a blocked external link.', control: { type: 'toggle', key: 'blockLinkClick' } },
+   { name: 'Wheel and gesture zoom', control: { type: 'toggle', key: 'zoomByWheelAndGesture' } },
+   { name: 'Operating mode comparison', render: setting => {
+     const dom = new DOMParser().parseFromString(OP_MODE_INFO_HTML, 'text/html');
+     setting.descEl.append(...Array.from(dom.head.childNodes), ...Array.from(dom.body.childNodes));
+   } },
+   { name: 'Hotkeys', render: () => { this.buildHotkeySettings(); } },
+  ];
+ }
+
 	display(): void {
 		const { containerEl } = this;
 		containerEl.empty();
 		// store requirement: no plugin-name / "settings" / "General" headings
 		// (obsidianmd/settings-tab/no-problematic-settings-headings)
-		containerEl.createEl( 'pre', { text: '※ Remember to reload the file after changing any setting.', cls: 'html-studio-reload-hint' } );
+		containerEl.createEl('pre', { text: 'Reload the file after changing a setting.', cls: 'html-studio-reload-hint' });
 
 		// ----- Operating Mode -----
 		const opModeSetting = new Setting(containerEl);
 		opModeSetting
-			.setName("Operating Mode")
+			.setName("Operating mode")
 			.setDesc("Set operating mode for this plugin to protect user and app.")
 			.addDropdown( (dropdown) => {
 				dropdown.addOptions(OP_MODE_INFO_DATA);
@@ -68,7 +87,7 @@ export class HtmlSettingTab extends PluginSettingTab {
 		// ----- General Settings: Background Color -----
 		const bgColorSetting = new Setting(containerEl);
 		bgColorSetting
-			.setName("Background Color")
+			.setName("Background color")
 			.setDesc("Set HTML <body> element background color forcely.")
 			.addColorPicker((picker) => {
 				picker
@@ -90,12 +109,12 @@ export class HtmlSettingTab extends PluginSettingTab {
 		// ----- General Settings: Extra File Extensions -----
 		const extraFileExtSetting = new Setting(containerEl);
 		extraFileExtSetting
-			.setName("Extra File Extensions")
+			.setName("Extra file extensions")
 			.setDesc("Open HTML format files with user defined file extensions (list of comma separated strings). Change this setting may cause other plugins un-workable, so you shall know very clearly what you are doing. Remember to relaunch the Obsidian app after change this setting!")
 			.addText( (val) =>
 				val
 					.setValue(this.plugin.settings.extraFileExt)
-					.setPlaceholder("e.g. xhtml, htm123")
+					.setPlaceholder("E.g. Xhtml, htm123")
 					.onChange( async (value: string) => {
 						this.plugin.settings.extraFileExt = value;
 						await this.plugin.saveSettings();
@@ -105,7 +124,7 @@ export class HtmlSettingTab extends PluginSettingTab {
 		// ----- General Settings: MHTML File Format Support -----
 		const mhtmlSupportedSetting = new Setting(containerEl); // Support MHTML, Feature request #19
 		mhtmlSupportedSetting
-			.setName("MHTML File Format Support")
+			.setName("Mhtml file format support")
 			.setDesc("Support with MHTML file format (.mht and .mhtml). Enable this option would convert the MHTML file format to HTML file format on the fly each time while opening the MHTML file. Therefore it would waste time on converting MHTML content! This option would override the 'Extra File Extensions' setting, and it also might cause other plugins un-workable. Remember to relaunch the Obsidian app after change this setting.")
 			.addToggle( (toggle) => {
 				toggle
@@ -119,7 +138,7 @@ export class HtmlSettingTab extends PluginSettingTab {
 		// ----- General Settings: Save Form State -----
 		const saveFormStateSetting = new Setting(containerEl);
 		saveFormStateSetting
-			.setName("Save Form State into HTML File")
+			.setName("Save form state into HTML file")
 			.setDesc("Persist values of inputs, sliders, checkboxes, textareas and selects into the HTML file itself (as a small JSON block before </body>), and restore them next time the file is opened. Works in all Operating Modes except High Restricted and Text. Only applies to plain .html/.htm files (not SingleFileZ or MHTML).")
 			.addToggle( (toggle) => {
 				toggle
@@ -133,8 +152,8 @@ export class HtmlSettingTab extends PluginSettingTab {
 		// ----- General Settings: Auto Reload On File Change -----
 		const autoReloadSetting = new Setting(containerEl);
 		autoReloadSetting
-			.setName("Auto Reload On File Change")
-			.setDesc("Reload the opened file automatically when it is modified outside of this view (by another app, a script, or vault sync). The scroll position is preserved. Writes made by the 'Save Form State into HTML File' feature do not trigger a reload.")
+			.setName("Auto reload on file change")
+			.setDesc("Reload the opened file automatically when it is modified outside of this view (by another app, a script, or vault sync). The scroll position is preserved. Writes made by the 'save form state into HTML file' feature do not trigger a reload.")
 			.addToggle( (toggle) => {
 				toggle
 					.setValue( this.plugin.settings.autoReloadOnChange )
@@ -160,7 +179,7 @@ export class HtmlSettingTab extends PluginSettingTab {
 
 		// ----- HotKeys and Touch Gestures -----
 		new Setting( containerEl ).setName( 'Hotkeys and touch gestures' ).setHeading();
-		containerEl.createEl('small', { text: `Almost all keyboard hotkeys are taken from Obsidian's global hotkey settings, so you shall modify them via ⚙"Settings" ⇨ "Hotkeys" options page.` });
+		containerEl.createEl('small', { text: "Configure keyboard shortcuts in Obsidian preferences." });
 
 		this.buildHotkeySettings();
 
@@ -180,8 +199,8 @@ export class HtmlSettingTab extends PluginSettingTab {
 
 	buildHotkeySettings(): void {
 		const { containerEl } = this;
-		const appAny = this.app as App & { hotkeyManager?: any; isMobile?: boolean };
-		const getHotkeysSafe = (commandId: string): any[] => {
+		const appAny = this.app as App & { hotkeyManager?: { getHotkeys?(id: string): Hotkey[]; getDefaultHotkeys?(id: string): Hotkey[] }; isMobile?: boolean };
+		const getHotkeysSafe = (commandId: string): Hotkey[] => {
 			const manager = appAny.hotkeyManager;
 			if (!manager)
 				return [];

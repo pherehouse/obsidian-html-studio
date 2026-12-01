@@ -13,6 +13,17 @@
 
 </div>
 
+## Installation and usage
+
+HTML Studio opens HTML files inside Obsidian and supports page search, zoom, visual editing, and in-page back/forward navigation. Enable **Unrestricted mode** only for HTML you trust when you need scripted tabs and prototypes.
+
+1. Open **Settings → Community plugins → Browse**, search for **HTML Studio**, install and enable it.
+2. Open an `.html` or `.htm` file from your vault. Use the view menu for search, zoom, editing, saving, and opening in your browser.
+3. For manual installation, download `main.js`, `manifest.json`, and `styles.css` from the [latest release](../../releases/latest). Copy them to `<vault>/.obsidian/plugins/html-studio/`, then reload Obsidian and enable the plugin. Preserve your existing `data.json` when updating.
+
+See the [English guide](./README.en.md) for full instructions. 以下为中文说明。
+
+
 现在 AI 生成的 HTML 越来越好看了——PPT、报告、仪表盘。但开会前想改个标题，还得回去翻代码。
 
 HTML Studio 让你**直接点上去改**。改完保存，就这么简单。
@@ -78,31 +89,11 @@ HTML Studio 让你**直接点上去改**。改完保存，就这么简单。
 
 </div>
 
-### AI 安装
-
-把下面这段话直接发给你的 AI 助手（Claude Code、Cursor、Copilot、Trae 等），让它替你装好：
-
-```text
-帮我安装 Obsidian 插件 "HTML Studio"：
-1. 从 https://github.com/pherehouse/obsidian-html-studio/releases/latest 下载 zip
-2. 解压后把 html-studio 文件夹放到 <我的仓库>/.obsidian/plugins/ 目录下
-3. 告诉我如何在 Obsidian 设置里启用它
-```
-
-或者用 curl 一条命令（对 AI 最友好，单个文件）：
-
-```bash
-curl -fsSL https://github.com/pherehouse/obsidian-html-studio/releases/latest/download/html-studio.zip -o /tmp/html-studio.zip
-unzip -o /tmp/html-studio.zip -d <我的仓库>/.obsidian/plugins/
-```
-
-AI 只需下载一个 zip、解压到插件目录——几秒搞定，无需手动下载。
-
 ### 从 GitHub 手动安装
 
-1. 从 [最新 release](../../releases) 下载 `html-studio.zip`。
-2. 解压到 `<你的仓库>/.obsidian/plugins/` —— 自动生成 `html-studio/` 文件夹。
-3. 在 设置 → 第三方插件 中启用 **HTML Studio**。
+1. 从 [最新 Release](../../releases/latest) 分别下载 `main.js`、`manifest.json` 和 `styles.css`。
+2. 在仓库的 `.obsidian/plugins/html-studio/` 目录中放入这三个文件。
+3. 重新加载 Obsidian，在第三方插件中启用 HTML Studio。更新时保留原有 `data.json` 设置文件。
 
 ### BRAT（推荐用于跟踪更新）
 
