@@ -15,7 +15,7 @@
 
 ## Installation and usage
 
-HTML Studio opens HTML files inside Obsidian and supports page search, zoom, visual editing, and in-page back/forward navigation. Enable **Unrestricted mode** only for HTML you trust when you need scripted tabs and prototypes.
+HTML Studio opens HTML files inside Obsidian and supports page search, zoom, visual editing, and in-page back/forward navigation. New installations default to **Unrestricted mode** for scripted tabs and prototypes. Open only trusted HTML; existing saved modes are preserved.
 
 1. Open **Settings → Community plugins → Browse**, search for **HTML Studio**, install and enable it.
 2. Open an `.html` or `.htm` file from your vault. Use the view menu for search, zoom, editing, saving, and opening in your browser.
@@ -40,7 +40,7 @@ HTML Studio 让你**直接点上去改**。改完保存，就这么简单。
 
 - **像改文档一样改网页** —— 点文字直接输入，点图片直接替换。幻灯片和长页面都支持，不管文件怎么写的。
 - **保存不会弄坏文件** —— 只合并你改过的部分，脚本和样式原样保留。
-- **开箱即安全** —— 沙箱渲染，链接不会随手一点就跳转（也不会触发埋点），想打开用 `⌘/Ctrl + 点击`。
+- **默认支持交互** —— 新安装默认使用 Unrestricted 模式，允许网页脚本运行，页签和原型可直接交互。请仅打开可信 HTML；仍可在设置中选择受限模式。
 
 ## 功能特性
 
@@ -48,7 +48,7 @@ HTML Studio 让你**直接点上去改**。改完保存，就这么简单。
 
 在 Obsidian 中直接打开 `.html` / `.htm` / `.mhtml` 文件 —— 渲染呈现，而非原始源码。
 
-- **沙箱渲染** —— 文件在安全 iframe 中显示，提供 5 档安全级别可选（Balance / Low Restricted / Unrestricted / High Restricted / Text-only）。
+- **iframe 渲染** —— 默认 Unrestricted 模式允许网页脚本运行，不提供安全沙箱隔离；提供 5 种运行模式可选（Balance / Low Restricted / Unrestricted / High Restricted / Text-only）。
 - **适配各种结构** —— 幻灯片（reveal.js、JMC 书页式分页 HTML……）与纵向滚动长页（报告、简报、仪表盘）均可自动识别并正确渲染。
 - **缩放（放大/缩小/重置）**、自定义背景色、**页内搜索**。
 - **支持 MHTML** —— 可打开浏览器保存的 `.mht` / `.mhtml` 网页存档。
@@ -75,7 +75,7 @@ HTML Studio 让你**直接点上去改**。改完保存，就这么简单。
 4. **链接**：默认拦截；`⌘/Ctrl + 点击` 手动打开，或在 `⋮` 菜单中切换。
 5. **浏览器**：`⋮` 菜单 → **在默认浏览器中打开**。
 
-> 提示：对于含丰富交互（你关心的脚本）的页面，编辑和保存前请切换到 *Unrestricted* 模式。
+> 新安装默认使用 **Unrestricted** 模式，支持网页交互。预览顶部会提示脚本是否启用，请仅打开可信 HTML。升级会保留已保存的模式；如果按钮或页签无反应，可在 HTML Studio 设置中切换为 Unrestricted，并重新打开文件。更新或重装时请保留 `data.json`，以保留原设置。
 
 ## 安装
 

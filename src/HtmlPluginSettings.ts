@@ -18,7 +18,7 @@ export interface HtmlPluginSettings {
 export const DEFAULT_SETTINGS: HtmlPluginSettings = {
 	bgColorEnabled: false,
 	bgColor: "#ffffff",
-	opMode: HtmlPluginOpMode.Balance,
+	opMode: HtmlPluginOpMode.Unrestricted,
 	zoomByWheelAndGesture: true,
 	zoomValue: 1.0,
 	extraFileExt: '',
@@ -40,7 +40,7 @@ export class HtmlSettingTab extends PluginSettingTab {
 
  getSettingDefinitions(): SettingDefinitionItem[] {
   return [
-   { name: 'Operating mode', desc: 'Controls which HTML scripts and resources can run.', control: { type: 'dropdown', key: 'opMode', options: OP_MODE_INFO_DATA } },
+   { name: 'Operating mode', desc: 'Unrestricted is the default for interactive pages and runs page scripts. Open only trusted HTML. Restricted modes disable scripts. Reload the file after changing this setting.', control: { type: 'dropdown', key: 'opMode', options: OP_MODE_INFO_DATA } },
    { name: 'Override background color', control: { type: 'toggle', key: 'bgColorEnabled' } },
    { name: 'Background color', control: { type: 'color', key: 'bgColor' } },
    { name: 'Extra file extensions', desc: 'Comma-separated extensions; restart Obsidian after changing.', control: { type: 'text', key: 'extraFileExt' } },
@@ -68,7 +68,7 @@ export class HtmlSettingTab extends PluginSettingTab {
 		const opModeSetting = new Setting(containerEl);
 		opModeSetting
 			.setName("Operating mode")
-			.setDesc("Set operating mode for this plugin to protect user and app.")
+			.setDesc("Unrestricted is the default for interactive pages and runs page scripts. Open only trusted HTML. Restricted modes disable scripts. Reload the file after changing this setting.")
 			.addDropdown( (dropdown) => {
 				dropdown.addOptions(OP_MODE_INFO_DATA);
 				dropdown

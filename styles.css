@@ -9,6 +9,20 @@
 	padding: 0;
 }
 
+.html-studio-mode-hint {
+	flex-shrink: 0;
+	padding: 5px 12px;
+	border-bottom: 1px solid var(--background-modifier-border);
+	color: var(--text-muted);
+	background: var(--background-secondary);
+	font-size: var(--font-ui-smaller);
+	line-height: 1.5;
+}
+
+.html-studio-main-view > iframe {
+	min-height: 0;
+}
+
 /* red hint shown at the top of the settings tab */
 .html-studio-reload-hint {
 	color: var(--text-error);

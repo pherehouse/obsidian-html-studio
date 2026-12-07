@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.1.6 — 2026-12-07
+
+### Changed
+
+- Default new installations to Unrestricted mode so scripted tabs, prototypes and interactive pages work immediately. Existing saved modes are preserved.
+- Show a compact preview status explaining whether scripts can run, with trusted-HTML guidance and instructions for restricted previews.
+- Clarify operating modes and setting retention in both README languages.
+
 ## 2.1.5 — 2026-12-01
 
 ### Fixed

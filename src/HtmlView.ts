@@ -1,8 +1,9 @@
-import { App, Menu, Modifier, WorkspaceLeaf, FileView, FileSystemAdapter, TFile, TAbstractFile, setIcon, Notice, ViewStateResult } from "obsidian";
+import { App, Menu, Modifier, WorkspaceLeaf, FileView, FileSystemAdapter, TFile, TAbstractFile, setIcon, Notice, ViewStateResult, getLanguage } from "obsidian";
 import { HtmlPluginSettings, isMacPlatform, isIosPlatform } from './HtmlPluginSettings';
 import { HtmlPluginOpMode } from './HtmlPluginOpMode';
 import { handleInternalAnchorClick } from './anchorNavigation';
 import { observeFrameNavigation } from './frameNavigation';
+import { previewModeMessage } from './previewModeMessage';
 
 import { extract } from "single-filez-core/processors/compression/compression-extract.js";
 import * as zip from  '@zip.js/zip.js';
@@ -177,6 +178,11 @@ export class HtmlView extends FileView {
 			let parser = new DOMParser();
 			this.mainView = this.contentEl.createDiv() as unknown as MainView;
 			this.mainView.addClass( 'html-studio-main-view' );
+			this.mainView.createDiv({
+				cls: 'html-studio-mode-hint',
+				text: previewModeMessage(this.settings.opMode, typeof getLanguage === 'function' ? getLanguage() : 'en'),
+				attr: { role: 'note' },
+			});
 			//this.mainView.insertAdjacentHTML( 'beforeend', MAINVIEW_HTML ); // direct assign safe HTML code
 			let mainViewEl = parser.parseFromString( MAINVIEW_HTML, 'text/html' );
 			this.mainView.appendChild( mainViewEl.body.childNodes[0] ); // append document-search-container

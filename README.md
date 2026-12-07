@@ -29,7 +29,7 @@ HTML Studio lets you just **click the text and retype it**. Save, and you're don
 
 - **Edit any HTML like a document** — click text to type, click an image to replace it. Works on decks *and* long pages, no matter how the file was written.
 - **Saving never breaks your file** — only your edits are merged back; scripts and styles survive untouched.
-- **Safe out of the box** — sandboxed rendering, and links won't jump (or ping trackers) unless you mean it (`⌘/Ctrl + click`).
+- **Interactive by default** — Unrestricted mode runs page scripts so tabs and prototypes work immediately. Open only trusted HTML; restricted modes remain available in settings.
 
 ## Features
 
@@ -37,7 +37,7 @@ HTML Studio lets you just **click the text and retype it**. Save, and you're don
 
 Open `.html` / `.htm` / `.mhtml` files directly in Obsidian — rendered, not as raw source.
 
-- **Sandboxed rendering** — files are displayed in a secure iframe, with 5 security levels to choose from (Balance / Low Restricted / Unrestricted / High Restricted / Text-only).
+- **Iframe rendering** — Unrestricted mode is the default and permits page scripts; it is not a security sandbox. Choose among 5 operating modes (Balance / Low Restricted / Unrestricted / High Restricted / Text-only).
 - **Works with any structure** — slide decks (reveal.js, JMC-style paged HTML…) and vertically scrolling long pages (reports, briefs, dashboards) are both detected and rendered appropriately.
 - **Zoom in / out / reset**, custom background color, and **in-page search**.
 - **MHTML support** — open `.mht` / `.mhtml` web archives saved from the browser.
@@ -64,7 +64,7 @@ Open `.html` / `.htm` / `.mhtml` files directly in Obsidian — rendered, not as
 4. **Links**: intercepted by default; `⌘/Ctrl + click` to open manually, or toggle in the `⋮` menu.
 5. **Browser**: `⋮` menu → **Open in default browser**.
 
-> Tip: for pages with rich interactivity (scripts you care about), use the *Unrestricted* mode before editing & saving.
+> New installations use **Unrestricted** mode to support interactive pages. A small status bar explains whether scripts are enabled. Open only HTML you trust. Existing saved modes are preserved on upgrade; if controls do not respond, select Unrestricted in HTML Studio settings and reopen the file. Keep `data.json` when updating or reinstalling to retain your settings.
 
 ## Install
 
