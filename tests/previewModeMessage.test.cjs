@@ -14,7 +14,7 @@ test('interactive previews disclose enabled scripts and trust in both languages'
 });
 test('all restricted modes explain inactive controls and how to restore interaction', () => {
   for (const mode of ['BalanceMode', 'TextMode', 'HighRestrictedMode', 'LowRestrictedMode']) {
-    assert.match(previewModeMessage(mode, 'en'), /scripts are disabled.*Unrestricted.*reopen/);
-    assert.match(previewModeMessage(mode, 'zh-TW'), /脚本已停用.*Unrestricted.*重新打开/);
+    assert.match(previewModeMessage(mode, 'en'), /scripts are restricted.*Unrestricted.*reopen/);
+    assert.match(previewModeMessage(mode, 'zh-TW'), /脚本受限.*Unrestricted.*重新打开/);
   }
 });

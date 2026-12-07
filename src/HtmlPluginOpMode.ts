@@ -132,23 +132,10 @@ export const OP_MODE_INFO_HTML: string = `
 <ol>
   <li><b>Text Mode</b> - Highly recommended for the files came from untrusted source! This mode almost sanitized all visual effects, script codes, and styles out. Meanwhile, it keeps text parts for reading the content of HTML files with HTML layout elements.</li>
   <li><b>High Restricted Mode</b> - This mode recommended for the user who wants more security. It would keep custom elements but sanitize unsafe HTML elements out, as well as unsafe attributes and their contents. The external image sources would be blocked by CSP, and the images are only available from the HTML files themselves.</li>
-  <li><b>Balance Mode</b> - This mode is the default mode for this plugin. It would keep all custom elements and HTML elements, but sanitize unsafe attributes and their contents out.</li>
+  <li><b>Balance Mode</b> - This mode disables page scripts. It would keep all custom elements and HTML elements, but sanitize unsafe attributes and their contents out.</li>
   <li><b>Low Restricted Mode</b> - This mode would not sanitize anything, all elements and their content would be keeped. The script codes inside <code>&lt;script&gt;</code> still not executable, nor the external script files. </li>
 
-  <li><b style="color: red;">Unrestricted Mode</b> - This mode is <b style="color: red;">very dangerous</b> and may cause the Obsidian app crash, <b style="color: red; text-transform: uppercase;">the Obsidian and this plugin cannot assume responsibility or liability for switching to this mode</b>. It would not sanitize anything, and all elements and their content would be keeped. The Obsidian app itself might adjust something. The external script files may not executable due to Obsidian's limitation. Strongly recommended not switching to this mode for normal usage.<br />
-    If you encounter troubles after switch to this mode, it is recommended to take these recovery steps:
-	<ul>
-	  <li>Turn back to previous file which can open normally.</li>
-	  <li><ins>Delete or move the bad opened file to trash can. Otherwise, Obsidian would still open it after re-launched.</ins></li>
-	  <li>Return to this settings page to switch another Operating Mode.</li>
-	</ul>
-	<br />
-	Sometimes you still cannot see what you want, then you should check the content of HTML file. This mode is just leave the content alone (only <ins>adjust the external link anchor tags to let them open in default browser windows</ins>), but the file might has some self-contained security protection facilities (such as CSP) and they would block something to avoid XSS attacks. If you find something like <code>&lt;meta http-equiv="Content-Security-Policy" /&gt;</code> inside the HTML file, it means the file is protected by CSP mechanism. You might
-	<ul>
-	  <li>Modify or remove the CSP <code>&lt;meta&gt;</code> tag by hands.</li>
-	  <li>Change the capture settings of the original web page saving app to disable CSP or something else, and re-save the web page.</li>
-	</ul>
-  </li>
+  <li><b>Unrestricted Mode</b> - The default for new installations. It keeps page scripts and markup so tabs, prototypes and interactive pages can run. Open only HTML you trust; this mode does not provide a security sandbox. External scripts may still be limited by Obsidian or the page's own Content Security Policy (CSP). Existing saved mode choices are preserved on upgrade. If a page behaves unexpectedly, choose a restricted mode and reopen the file.</li>
 </ol>
 </details>
 `;
